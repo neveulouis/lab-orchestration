@@ -107,9 +107,10 @@ class LiquidHandler:
     highest quantity first, then the other samples in the order they appear.
     D6 holds water. The operator places the top standard; each lower one is
     diluted from the one above it, and each NTC's tube is filled with water
-    from D6. Raises ValueError if the samples outnumber the free tubes, if a
-    dilution volume falls below the pipette's minimum, or if a standard's
-    tube cannot cover its replicates and onward transfer.
+    from D6. Raises ValueError if a sample is declared both NTC and standard,
+    if the samples outnumber the free tubes, if a dilution volume falls below
+    the pipette's minimum, or if a standard's tube cannot cover its
+    replicates and onward transfer.
     """
 
     def __init__(
@@ -122,6 +123,11 @@ class LiquidHandler:
         self.samples = samples
         self.standards = standards
         self.ntcs = ntcs
+
+        overlap = sorted(self.ntcs & self.standards.keys())
+        if overlap:
+            msg = f"{', '.join(overlap)} declared as both NTC and standard"
+            raise ValueError(msg)
 
         # The vendor logs two warnings while building a context: no
         # robot_settings.json and no belt calibration. Both are permanent on a
@@ -371,14 +377,31 @@ class LiquidHandler:
         if operation == "add_sample":
             try:
                 self.pipette_50.configure_for_volume(SAMPLE_VOLUME_UL)
-                for well, sample in self.samples.items():
-                    self.pipette_50.transfer(
-                        volume=SAMPLE_VOLUME_UL,
-                        source=self.sample_tubes[sample],
-                        dest=self.plate[well],
-                        new_tip="always",
-                        mix_after=(SAMPLE_MIXING_REPETITIONS, SAMPLE_MIXING_VOLUME_UL),
-                    )
+                # Cleanest template first: NTCs, unknowns, then standards from
+                # lowest to highest, so the top standard goes last.
+                names = list(dict.fromkeys(self.samples.values()))
+                loading_order = (
+                    [name for name in names if name in self.ntcs]
+                    + [
+                        name
+                        for name in names
+                        if name not in self.ntcs and name not in self.standards
+                    ]
+                    + self.standard_series[::-1]
+                )
+                for name in loading_order:
+                    for well, sample in self.samples.items():
+                        if sample == name:
+                            self.pipette_50.transfer(
+                                volume=SAMPLE_VOLUME_UL,
+                                source=self.sample_tubes[sample],
+                                dest=self.plate[well],
+                                new_tip="always",
+                                mix_after=(
+                                    SAMPLE_MIXING_REPETITIONS,
+                                    SAMPLE_MIXING_VOLUME_UL,
+                                ),
+                            )
             except Exception as exc:
                 msg = f"{operation} failed: {exc}"
                 raise RuntimeError(msg) from exc

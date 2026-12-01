@@ -91,6 +91,13 @@ def test_standard_tube_overflow_raises() -> None:
         LiquidHandler(samples, standards, set())
 
 
+def test_sample_declared_both_ntc_and_standard_raises() -> None:
+    samples = {"A1": "S1", "A2": "S2"}
+    standards = {"S1": 100.0, "S2": 10.0}
+    with pytest.raises(ValueError, match="S2"):
+        LiquidHandler(samples, standards, {"S2"})
+
+
 def test_loading_sheet_lists_every_tube_and_volume() -> None:
     samples = {
         "A1": "S1",
@@ -161,6 +168,33 @@ def test_protocol_pipettes_expected_volumes() -> None:
     }
 
     assert actual == pytest.approx(expected)
+
+
+def test_add_sample_loads_ntcs_then_unknowns_then_standards_low_to_high() -> None:
+    samples = {
+        "A1": "S1",
+        "A2": "U2",
+        "A3": "N1",
+        "A4": "S2",
+        "A5": "U1",
+        "A6": "S1",
+        "A7": "U2",
+        "A8": "N1",
+        "A9": "S2",
+    }
+    standards = {"S1": 100.0, "S2": 10.0}
+    liquid_handler = LiquidHandler(samples, standards, {"N1"})
+    liquid_handler.invoke("add_sample")
+
+    tube_names = {str(tube): name for name, tube in liquid_handler.sample_tubes.items()}
+    sources = [
+        command.split(" from ")[1].split(" at ")[0]
+        for command in liquid_handler.protocol.commands()
+        if command.startswith("Aspirating")
+    ]
+    loaded = [tube_names[source] for source in sources if source in tube_names]
+
+    assert loaded == ["N1", "N1", "U2", "U2", "U1", "S2", "S2", "S1", "S1"]
 
 
 def test_move_plate_off_deck_takes_the_plate_off_the_deck() -> None:
