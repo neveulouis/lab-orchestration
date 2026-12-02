@@ -3,7 +3,10 @@
 import logging
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, cast
+
+if TYPE_CHECKING:
+    from opentrons.protocol_api import TemperatureModuleContext
 
 import opentrons.simulate
 from opentrons.protocol_api import OFF_DECK
@@ -16,6 +19,7 @@ SAMPLE_MIXING_VOLUME_UL = 10
 SAMPLE_MIXING_REPETITIONS = 10
 SAMPLE_NUCLEASE_FREE_WATER_TUBE_POSITION = "D6"
 MASTER_MIX_VOLUME_UL = TOTAL_REACTION_VOLUME_UL - SAMPLE_VOLUME_UL
+COLD_DECK_TEMPERATURE_C = 4
 
 # Pipette and dead volume: the extra reactions cover what is lost in the
 # mix tube and on tips.
@@ -101,7 +105,7 @@ def master_mix_reactions(well_count: int) -> int:
 
 
 class LiquidHandler:
-    """An Opentrons Flex liquid handler that prepares master mix and a standard series, loads the plate and has it moved off the deck.
+    """An Opentrons Flex liquid handler that keeps reagents and the plate cold, prepares master mix and a standard series, loads the plate and has it moved off the deck.
 
     Sample tubes are assigned in the sample rack's order: standards first,
     highest quantity first, then the other samples in the order they appear.
@@ -153,13 +157,25 @@ class LiquidHandler:
             self.pipette_50 = self.protocol.load_instrument(
                 "flex_1channel_50", mount="right", tip_racks=[tiprack_50]
             )
-            self.plate = self.protocol.load_labware(
-                load_name="opentrons_96_wellplate_200ul_pcr_full_skirt", location="B3"
+            # The load name fixes the module type, which the vendor's annotation can't express.
+            self.reagent_module = cast(
+                "TemperatureModuleContext",
+                self.protocol.load_module("temperature module gen2", location="C1"),
             )
-            self.reagent_rack = self.protocol.load_labware(
-                load_name="opentrons_24_tuberack_eppendorf_2ml_safelock_snapcap",
-                location="C1",
+            self.plate_module = cast(
+                "TemperatureModuleContext",
+                self.protocol.load_module("temperature module gen2", location="B3"),
             )
+            plate_adapter = self.plate_module.load_adapter(
+                "opentrons_96_well_aluminum_block"
+            )
+            self.plate = plate_adapter.load_labware(
+                "opentrons_96_wellplate_200ul_pcr_full_skirt"
+            )
+            self.reagent_rack = self.reagent_module.load_labware(
+                "opentrons_24_aluminumblock_nest_2ml_snapcap"
+            )
+            # Template DNA is stable at room temperature.
             self.sample_rack = self.protocol.load_labware(
                 load_name="opentrons_24_tuberack_eppendorf_2ml_safelock_snapcap",
                 location="A2",
@@ -283,6 +299,27 @@ class LiquidHandler:
         return loading_list
 
     def invoke(self, operation: str) -> Mapping[str, float] | None:
+
+        if operation == "cool_deck":
+            try:
+                # Start the reagents cooling, then wait on the plate so both cool together.
+                self.reagent_module.start_set_temperature(
+                    celsius=COLD_DECK_TEMPERATURE_C
+                )
+                self.plate_module.set_temperature(celsius=COLD_DECK_TEMPERATURE_C)
+            except Exception as exc:
+                msg = f"{operation} failed: {exc}"
+                raise RuntimeError(msg) from exc
+            return None
+
+        if operation == "deactivate_modules":
+            try:
+                self.reagent_module.deactivate()
+                self.plate_module.deactivate()
+            except Exception as exc:
+                msg = f"{operation} failed: {exc}"
+                raise RuntimeError(msg) from exc
+            return None
 
         if operation == "prepare_master_mix":
             total_reactions = master_mix_reactions(len(self.samples))

@@ -33,6 +33,8 @@ def pipetted_volumes(commands: list[str]) -> dict[tuple[str, str], float]:
         "distribute_master_mix",
         "add_sample",
         "move_plate_off_deck",
+        "cool_deck",
+        "deactivate_modules",
     ],
 )
 def test_valid_operation_returns_none(operation: str) -> None:
@@ -201,3 +203,26 @@ def test_move_plate_off_deck_takes_the_plate_off_the_deck() -> None:
     liquid_handler = LiquidHandler({"A1": "S1"}, {"S1": 10.0}, set())
     liquid_handler.invoke("move_plate_off_deck")
     assert liquid_handler.plate.parent == OFF_DECK
+
+
+# In simulation a module's status stays idle and its target None, so these read the log.
+def test_cool_deck_sets_both_modules_to_4_c() -> None:
+    liquid_handler = LiquidHandler({"A1": "S1"}, {"S1": 10.0}, set())
+    liquid_handler.invoke("cool_deck")
+    settings = [
+        command
+        for command in liquid_handler.protocol.commands()
+        if command.startswith("Setting Temperature Module temperature to 4.0 °C")
+    ]
+    assert len(settings) == 2
+
+
+def test_deactivate_modules_deactivates_both_modules() -> None:
+    liquid_handler = LiquidHandler({"A1": "S1"}, {"S1": 10.0}, set())
+    liquid_handler.invoke("deactivate_modules")
+    deactivations = [
+        command
+        for command in liquid_handler.protocol.commands()
+        if command.startswith("Deactivating Temperature Module")
+    ]
+    assert len(deactivations) == 2
