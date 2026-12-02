@@ -1,3 +1,5 @@
+from typing import NoReturn
+
 import pytest
 from opentrons.protocol_api import OFF_DECK
 
@@ -57,6 +59,32 @@ def test_vendor_failure_raises_runtime_error() -> None:
     liquid_handler.invoke("distribute_master_mix")
     with pytest.raises(RuntimeError, match="add_sample"):
         liquid_handler.invoke("add_sample")
+
+
+def fail(*_args: object, **_kwargs: object) -> NoReturn:
+    msg = "vendor failure"
+    raise Exception(msg)  # noqa: TRY002
+
+
+@pytest.mark.parametrize(
+    ("operation", "target", "method"),
+    [
+        ("cool_deck", "reagent_module", "start_set_temperature"),
+        ("deactivate_modules", "reagent_module", "deactivate"),
+        ("prepare_master_mix", "pipette_1000", "transfer"),
+        ("distribute_master_mix", "pipette_50", "configure_for_volume"),
+        ("prepare_standards", "pipette_50", "configure_for_volume"),
+        ("add_sample", "pipette_50", "configure_for_volume"),
+        ("move_plate_off_deck", "protocol", "move_labware"),
+    ],
+)
+def test_first_vendor_call_failure_raises_runtime_error(
+    monkeypatch: pytest.MonkeyPatch, operation: str, target: str, method: str
+) -> None:
+    liquid_handler = LiquidHandler({"A1": "S1"}, {"S1": 10.0}, set())
+    monkeypatch.setattr(getattr(liquid_handler, target), method, fail)
+    with pytest.raises(RuntimeError, match=operation):
+        liquid_handler.invoke(operation)
 
 
 @pytest.mark.parametrize(("well_count", "expected"), [(1, 20), (15, 20), (40, 45)])
