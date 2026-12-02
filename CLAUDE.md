@@ -10,10 +10,11 @@ code in this repository.
    workflow-agnostically, it does not know what a thermocycler is.
 2. **qPCR reference workflow: defined on top of the engine.** Supplies thermal
    program and fluorescence acquisition at each extension step.
-3. **Opentrons sample-prep module: bounded.** Plate/reagent layout, master-mix
-   preparation and distribution, and moving the prepared plate off the deck,
-   against the real Opentrons Python API via `opentrons_simulate`. Not a full
-   extraction protocol, and never detection.
+3. **Opentrons sample-prep module: bounded.** Plate/reagent layout, keeping
+   reagents and the plate cold, master-mix preparation and distribution, sample
+   loading, the standard dilution series, and moving the prepared plate off the
+   deck, against the real Opentrons Python API via `opentrons_simulate`. Not a
+   full extraction protocol, and never detection.
 4. **Data-analysis tail.** Curves → baseline subtraction → threshold/Cq →
    standard curve → quantification. Melt curve optional.
 
@@ -160,13 +161,11 @@ disagreement.
   but that file is untracked; a fresh clone has the rule as prose only.
 - **Do not report a check as run unless its output is in the reply.** Report
   each one separately; a single line covering several stands for none of them.
-- **Division of work.** Louis writes the code that carries design: the state
-  machine and its public surface, the engine/workflow boundary, and all tests.
-  Claude may write skeletons for these. Signatures, annotations, docstrings
-  stating the contract, `NotImplementedError` bodies, but not implementations.
-  Claude may write plumbing that carries no design decision: CLI wiring, file
-  I/O, the synthetic generator, refactors already decided. All of it is
-  reviewed. When unsure which side a piece falls on, ask.
+- **Division of work.** Claude writes the code, including the state machine, the
+  engine/workflow boundary and the tests. Louis makes every design decision and
+  reviews every line before he commits it. When Louis asks to write a piece
+  himself, leave it out and say what was left. For every new test, break the
+  code it covers once and show the failing run before calling the test done.
 
 ## Project state
 
