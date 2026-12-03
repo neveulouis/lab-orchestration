@@ -31,9 +31,11 @@ that falls outside the standards' range. An NTC that crosses the threshold is
 reported as failed.
 
 Two instruments are built in: a thermocycler written from scratch, and a liquid
-handler running through an Opentrons simulation. The engine dispatches to both
-by name so it never imports the vendor library. There is no actual hardware and
-the qPCR signal is a synthetic noisy curve so the process can take place on a
+handler running through an Opentrons simulation. The liquid handler prepares the
+master mix, dilutes the standard series and fills the plate, which the operator
+then moves off the deck to the thermocycler. The engine dispatches to both by
+name so it never imports the vendor library. There is no actual hardware and the
+qPCR signal is a synthetic noisy curve so the process can take place on a
 machine with nothing connected to it.
 
 ## Installation

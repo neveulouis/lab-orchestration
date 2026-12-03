@@ -33,9 +33,9 @@ workflow-specific meaning out of the engine.
 
 Instruments belong to the workflow and are driven by the engine through an
 interface
-([ADR 0003](decisions/0003-instruments-are-simulated-behind-an-interface.md)). A
-sample-prep automation module is a later, optional addition on top of this spine
-and is out of scope for this document.
+([ADR 0003](decisions/0003-instruments-are-simulated-behind-an-interface.md)).
+The workflow's sample preparation runs on a liquid handler through the Opentrons
+simulation. Its protocol details are out of scope for this document.
 
 ## Core vocabulary
 
@@ -251,10 +251,11 @@ The run context sits in run configuration rather than the workflow definition
 because it varies from run to run while the workflow stays fixed. The engine
 stores it and never interprets it, exactly as it treats the workflow name. What
 it contains is the workflow's business. For qPCR it carries the plate layout
-(which wells are standards, which are unknowns, and their known quantities) the
-inputs the analyses cannot run without. A workflow with no such context supplies
-none. The record carries it because the record is the data tail's only source,
-and it entered as a genuine run input rather than something the engine produced.
+(which wells are standards, which are unknowns, and their known quantities) -
+the inputs the analyses cannot run without. A workflow with no such context
+supplies none. The record carries it because the record is the data tail's only
+source, and it entered as a genuine run input rather than something the engine
+produced.
 
 The workflow name is stored as a plain label. Choosing which analyses to run for
 a given workflow is the data tail's own concern: it reads the name and maps it
