@@ -221,6 +221,17 @@ def test_unknown_is_quantified_from_mean_cq() -> None:
     assert result.out_of_range is None
 
 
+@pytest.mark.parametrize(
+    ("cq_value", "flag"),
+    [(20.0, "above"), (28.0, "below"), (24.0, None)],
+)
+def test_sample_outside_standards_is_flagged_with_direction(
+    cq_value: float, flag: str | None
+) -> None:
+    result = summarize_samples(_standards() | _unknowns(cq_value))["U1"]
+    assert result.out_of_range == flag
+
+
 def test_dropout_counts_crossings_and_leaves_sd_none() -> None:
     result = summarize_samples(_standards() | _unknowns(23.0, None))["U1"]
     assert result.mean_cq == pytest.approx(23.0)
