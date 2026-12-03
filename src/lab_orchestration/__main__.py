@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 from pathlib import Path
 
-from lab_orchestration.analysis import analyze_run
+from lab_orchestration.analysis import analyze_run, summarize_samples
 from lab_orchestration.engine import Instrument, run_and_report_outcome
 from lab_orchestration.qpcr import QPCR_PROGRAM
 from lab_orchestration.record import read_record, write_record
@@ -19,6 +19,8 @@ from lab_orchestration.thermocycler import Thermocycler
 THRESHOLD = 0.1
 BASELINE_CYCLES = 5
 UNKNOWN_QUANTITIES = {"U1": 2500, "U2": 400, "U3": 12, "U4": 0.3}
+# Stable sort: each role keeps its plate order.
+ROLE_ORDER = {"standard": 0, "NTC": 1, "unknown": 2}
 
 
 def main() -> None:
@@ -59,17 +61,24 @@ def main() -> None:
 
     reread = read_record(path)
     if reread.terminal_state == "completed":
-        results = analyze_run(reread, THRESHOLD, BASELINE_CYCLES)
+        results = summarize_samples(analyze_run(reread, THRESHOLD, BASELINE_CYCLES))
 
-        print(f"{'Well':6}{'Role':<10}{'Cq':<7}{'Quantity'}")  # noqa: T201
-        for well, result in results.items():
-            cell = "—" if result.cq is None else f"{result.cq:.2f}"
+        print(  # noqa: T201
+            f"{'Sample':<8}{'Role':<10}{'n':<5}{'Cq':<7}{'SD':<6}{'Quantity'}"
+        )
+        report = sorted(results.values(), key=lambda r: ROLE_ORDER[r.role])
+        for result in report:
+            count = f"{result.n_crossed}/{result.n_total}"
+            cell = "—" if result.mean_cq is None else f"{result.mean_cq:.2f}"
+            spread = "—" if result.sd_cq is None else f"{result.sd_cq:.2f}"
             amount = "—" if result.quantity is None else f"{result.quantity:.2f}"
             if result.out_of_range is not None:
                 amount = f"{amount} ({result.out_of_range} standard curve range)"
-            if result.role == "NTC" and result.cq is not None:
+            if result.role == "NTC" and result.mean_cq is not None:
                 amount = "NTC failed"
-            print(f"{well:<6}{result.role:<10}{cell:<7}{amount}")  # noqa: T201
+            print(  # noqa: T201
+                f"{result.sample:<8}{result.role:<10}{count:<5}{cell:<7}{spread:<6}{amount}"
+            )
     else:
         print(reread.reason)  # noqa: T201
 

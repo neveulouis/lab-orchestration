@@ -2,12 +2,14 @@ import pytest
 
 from lab_orchestration.analysis import (
     StandardCurve,
+    WellResult,
     analyze_run,
     cq,
     fit_standard_curve,
     quantify,
     readings,
     subtract_baseline,
+    summarize_samples,
 )
 from lab_orchestration.engine import Event, Outcome
 
@@ -112,7 +114,7 @@ def test_unusable_standard_raises_naming_the_well(
         terminal_state="completed",
         reason=None,
         seed=0,
-        run_context={"X1": {"role": "standard", "quantity": quantity}},
+        run_context={"X1": {"role": "standard", "quantity": quantity, "sample": "S1"}},
     )
     with pytest.raises(ValueError, match=message):
         analyze_run(outcome, threshold=0.1, baseline_cycles=1)
@@ -139,9 +141,9 @@ def test_unknown_outside_standards_is_flagged_with_direction(
         reason=None,
         seed=0,
         run_context={
-            "X1": {"role": "standard", "quantity": 10.0},
-            "X2": {"role": "standard", "quantity": 1000.0},
-            "X3": {"role": "unknown", "quantity": None},
+            "X1": {"role": "standard", "quantity": 10.0, "sample": "S1"},
+            "X2": {"role": "standard", "quantity": 1000.0, "sample": "S2"},
+            "X3": {"role": "unknown", "quantity": None, "sample": "U1"},
         },
     )
     results = analyze_run(outcome, threshold=0.1, baseline_cycles=1)
@@ -159,12 +161,62 @@ def test_amplified_ntc_keeps_cq_and_is_never_quantified() -> None:
         reason=None,
         seed=0,
         run_context={
-            "X1": {"role": "standard", "quantity": 10.0},
-            "X2": {"role": "standard", "quantity": 1000.0},
-            "X3": {"role": "NTC", "quantity": None},
+            "X1": {"role": "standard", "quantity": 10.0, "sample": "S1"},
+            "X2": {"role": "standard", "quantity": 1000.0, "sample": "S2"},
+            "X3": {"role": "NTC", "quantity": None, "sample": "N1"},
         },
     )
     results = analyze_run(outcome, threshold=0.1, baseline_cycles=1)
     assert results["X3"].cq == pytest.approx(1.2)
     assert results["X3"].quantity is None
     assert results["X3"].out_of_range is None
+
+
+def _standards() -> dict[str, WellResult]:
+    # Two single-well standards on the line Cq = 30 - 3 * log10(quantity).
+    return {
+        "X1": WellResult("standard", "S1", cq=21.0, quantity=1000.0, out_of_range=None),
+        "X2": WellResult("standard", "S2", cq=27.0, quantity=10.0, out_of_range=None),
+    }
+
+
+def _unknowns(*cqs: float | None) -> dict[str, WellResult]:
+    return {
+        f"Y{i}": WellResult("unknown", "U1", cq=value, quantity=None, out_of_range=None)
+        for i, value in enumerate(cqs, start=1)
+    }
+
+
+def test_unknown_is_quantified_from_mean_cq() -> None:
+    # Per-well quantities are 215.44 and 46.42: their mean is ~130.9.
+    # The mean Cq of 24 sits on the curve at exactly 100.
+    wells = _standards() | {
+        "Y1": WellResult("unknown", "U1", cq=23.0, quantity=215.44, out_of_range=None),
+        "Y2": WellResult("unknown", "U1", cq=25.0, quantity=46.42, out_of_range=None),
+    }
+    result = summarize_samples(wells)["U1"]
+    assert result.quantity == pytest.approx(100.0)
+    assert result.out_of_range is None
+
+
+def test_dropout_counts_crossings_and_leaves_sd_none() -> None:
+    result = summarize_samples(_standards() | _unknowns(23.0, None))["U1"]
+    assert result.mean_cq == pytest.approx(23.0)
+    assert result.n_crossed == 1
+    assert result.n_total == 2
+    assert result.sd_cq is None
+
+
+def test_no_crossing_leaves_mean_sd_and_quantity_none() -> None:
+    result = summarize_samples(_standards() | _unknowns(None, None))["U1"]
+    assert result.mean_cq is None
+    assert result.sd_cq is None
+    assert result.quantity is None
+
+
+def test_conflicting_standard_quantities_raise_naming_the_sample() -> None:
+    wells = _standards() | {
+        "X3": WellResult("standard", "S1", cq=24.0, quantity=100.0, out_of_range=None),
+    }
+    with pytest.raises(ValueError, match="S1"):
+        summarize_samples(wells)
