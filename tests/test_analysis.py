@@ -120,6 +120,28 @@ def test_unusable_standard_raises_naming_the_well(
         analyze_run(outcome, threshold=0.1, baseline_cycles=1)
 
 
+def test_standards_at_one_quantity_raise_naming_the_count() -> None:
+    # Replicates of one standard: both cross, so the per-well checks pass.
+    outcome = Outcome(
+        events=[
+            Event("toaster", "toast", 0, {"X1": 0.0, "X2": 0.0}),
+            Event("toaster", "toast", 1, {"X1": 1, "X2": 1}),
+        ],
+        terminal_state="completed",
+        reason=None,
+        seed=0,
+        run_context={
+            "X1": {"role": "standard", "quantity": 1000.0, "sample": "S1"},
+            "X2": {"role": "standard", "quantity": 1000.0, "sample": "S1"},
+        },
+    )
+    with pytest.raises(
+        ValueError,
+        match="Standard curve needs standards at two or more quantities; plate has 1",
+    ):
+        analyze_run(outcome, threshold=0.1, baseline_cycles=1)
+
+
 @pytest.mark.parametrize(
     ("unknown_reading", "flag"),
     [

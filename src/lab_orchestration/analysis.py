@@ -134,7 +134,8 @@ def analyze_run(
     shows in the result rather than raising.
 
     Raises ValueError when a standard declares no quantity or never crosses the
-    threshold, since no curve can be fit without it.
+    threshold, since no curve can be fit without it, or when the standards
+    declare fewer than two distinct quantities, since no line fits a single point.
     """
     # pylint cannot see through cast() and reads the run context as object.
     # pylint: disable=no-member,unsubscriptable-object
@@ -156,6 +157,13 @@ def analyze_run(
                 msg = f"Standard {well} never crossed the threshold"
                 raise ValueError(msg)
             standard_pairs.append((quantity, value))
+    quantity_count = len({quantity for quantity, _ in standard_pairs})
+    if quantity_count < 2:
+        msg = (
+            "Standard curve needs standards at two or more quantities; "
+            f"plate has {quantity_count}"
+        )
+        raise ValueError(msg)
     standard_curve = fit_standard_curve(standard_pairs)
     standard_cqs = [cq_value for _, cq_value in standard_pairs]
     lowest_cq, highest_cq = min(standard_cqs), max(standard_cqs)
