@@ -146,3 +146,25 @@ def test_unknown_outside_standards_is_flagged_with_direction(
     )
     results = analyze_run(outcome, threshold=0.1, baseline_cycles=1)
     assert results["X3"].out_of_range == flag
+
+
+def test_amplified_ntc_keeps_cq_and_is_never_quantified() -> None:
+    # Cq = 1 + 0.1 / second reading. X3 crosses at 1.2, past the standards' range.
+    outcome = Outcome(
+        events=[
+            Event("toaster", "toast", 0, {"X1": 0.0, "X2": 0.0, "X3": 0.0}),
+            Event("toaster", "toast", 1, {"X1": 1, "X2": 10, "X3": 0.5}),
+        ],
+        terminal_state="completed",
+        reason=None,
+        seed=0,
+        run_context={
+            "X1": {"role": "standard", "quantity": 10.0},
+            "X2": {"role": "standard", "quantity": 1000.0},
+            "X3": {"role": "NTC", "quantity": None},
+        },
+    )
+    results = analyze_run(outcome, threshold=0.1, baseline_cycles=1)
+    assert results["X3"].cq == pytest.approx(1.2)
+    assert results["X3"].quantity is None
+    assert results["X3"].out_of_range is None

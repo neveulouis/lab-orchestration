@@ -111,7 +111,9 @@ def analyze_run(
     unknown wells. Standard wells report the quantity declared in the run
     context, not one recovered from the curve. The dict is in the order
     readings() yields wells. Unknowns outside the standards' Cq range are
-    quantified by extrapolation and flagged, not raised.
+    quantified by extrapolation and flagged, not raised. NTC wells are never
+    quantified or range-flagged. Their Cq is kept, so an NTC that amplified
+    shows in the result rather than raising.
 
     Raises ValueError when a standard declares no quantity or never crosses the
     threshold, since no curve can be fit without it.
@@ -148,7 +150,7 @@ def analyze_run(
         if role == "standard":
             quantity = info["quantity"]
             out_of_range = None
-        elif value is None:
+        elif role == "NTC" or value is None:
             quantity = None
             out_of_range = None
         else:

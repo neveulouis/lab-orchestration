@@ -67,6 +67,8 @@ def main() -> None:
             amount = "—" if result.quantity is None else f"{result.quantity:.2f}"
             if result.out_of_range is not None:
                 amount = f"{amount} ({result.out_of_range} standard curve range)"
+            if result.role == "NTC" and result.cq is not None:
+                amount = "NTC failed"
             print(f"{well:<6}{result.role:<10}{cell:<7}{amount}")  # noqa: T201
     else:
         print(reread.reason)  # noqa: T201
